@@ -1,0 +1,17 @@
+# Git and IDE configs
+.git
+.gitattributes
+.gitignore
+.idea
+.vscode
+
+# Local Go build artifacts and binaries
+*.exe
+*.exe~
+*.test
+*.out
+test_build.exe
+
+# Local scratch files
+scratch/
+tmp/
