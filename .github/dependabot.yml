@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Check for updates to Go modules
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Check for updates to GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Check for updates to Docker base images and stages
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
