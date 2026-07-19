@@ -15,7 +15,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o server-info ./cmd/web
 
 # Stage 2: Create a minimal, secure runtime image
-FROM alpine:3.19
+FROM alpine:3.24
 
 # Run under a non-root system user for security hardening
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
