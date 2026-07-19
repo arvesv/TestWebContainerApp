@@ -1,0 +1,106 @@
+name: Manual Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Deployment Target'
+        required: true
+        default: 'fly.io'
+        type: choice
+        options:
+          - 'fly.io'
+          - 'cloud_run'
+          - 'on_premises'
+      image_tag:
+        description: 'Container Image Tag to Deploy (e.g., latest, v1.0.0)'
+        required: true
+        default: 'latest'
+        type: string
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # -------------------------------------------------------------
+  # Job 1: Deploy to Fly.io
+  # -------------------------------------------------------------
+  deploy-fly:
+    name: Deploy to Fly.io
+    if: ${{ inputs.target == 'fly.io' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy to Fly.io
+        run: |
+          flyctl deploy --image ${{ env.REGISTRY }}/${{ github.repository }}:${{ inputs.image_tag }}
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+  # -------------------------------------------------------------
+  # Job 2: Deploy to Google Cloud Run
+  # -------------------------------------------------------------
+  deploy-cloud-run:
+    name: Deploy to Cloud Run
+    if: ${{ inputs.target == 'cloud_run' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy ${{ github.event.repository.name }} \
+            --image ${{ env.REGISTRY }}/${{ github.repository }}:${{ inputs.image_tag }} \
+            --region ${{ secrets.GCP_REGION || 'us-central1' }} \
+            --platform managed \
+            --allow-unauthenticated
+
+  # -------------------------------------------------------------
+  # Job 3: Deploy to On-Premises Server via SSH
+  # -------------------------------------------------------------
+  deploy-on-premises:
+    name: Deploy to On-Premises
+    if: ${{ inputs.target == 'on_premises' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: SSH and Deploy to Server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.ON_PREM_HOST }}
+          username: ${{ secrets.ON_PREM_USER }}
+          key: ${{ secrets.ON_PREM_SSH_KEY }}
+          port: ${{ secrets.ON_PREM_PORT || 22 }}
+          script: |
+            # Log in to GitHub Container Registry
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ${{ env.REGISTRY }} -u ${{ github.actor }} --password-stdin
+            
+            # Pull the requested image tag
+            docker pull ${{ env.REGISTRY }}/${{ github.repository }}:${{ inputs.image_tag }}
+            
+            # Stop and remove existing container if running
+            docker stop ${{ github.event.repository.name }} || true
+            docker rm ${{ github.event.repository.name }} || true
+            
+            # Run the new container
+            docker run -d \
+              --name ${{ github.event.repository.name }} \
+              -p 8080:8080 \
+              --restart unless-stopped \
+              ${{ env.REGISTRY }}/${{ github.repository }}:${{ inputs.image_tag }}
